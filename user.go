@@ -40,7 +40,6 @@ func (a *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
 		Email:          param.Email,
 		HashedPassword: hashPassword,
 	})
-
 	if err != nil {
 		log.Printf("error creating user: %s", err)
 		respondWithError(w, http.StatusInternalServerError, "internal server error")
@@ -119,7 +118,7 @@ func (a *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 
 	refreshToken, err := a.db.CreateRefreshToken(r.Context(), refreshTokenParams)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "error creating refresh token")
+		respondWithError(w, http.StatusInternalServerError, "Error creating refresh token")
 		return
 	}
 
@@ -133,4 +132,47 @@ func (a *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondWithJSON(w, http.StatusOK, loginUser)
+}
+
+func (a *apiConfig) handlerUpdateEmailPassword(w http.ResponseWriter, r *http.Request) {
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+	userID, err := auth.ValidateJWT(token, a.Secret)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+	type loginParams struct {
+		Password string `json:"password"`
+		Email    string `json:"email"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	loginParam := loginParams{}
+	if err := decoder.Decode(&loginParam); err != nil {
+		respondWithError(w, http.StatusBadRequest, "bad request")
+	}
+
+	hashPassword, err := auth.HashPassword(loginParam.Password)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "error hashing password")
+		return
+	}
+	user, err := a.db.ChangeEmailAndPassword(r.Context(), database.ChangeEmailAndPasswordParams{
+		Email:          loginParam.Email,
+		HashedPassword: hashPassword,
+		ID:             userID,
+	})
+	if err != nil {
+		log.Printf("error updating user: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	updatedUser := User{
+		ID:    user.ID,
+		Email: user.Email,
+	}
+	respondWithJSON(w, http.StatusOK, updatedUser)
 }

@@ -7,7 +7,35 @@ package database
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
+
+const changeEmailAndPassword = `-- name: ChangeEmailAndPassword :one
+UPDATE users
+SET email = $1, updated_at = NOW(), hashed_password = $2
+WHERE id = $3
+RETURNING id, created_at, updated_at, email, hashed_password
+`
+
+type ChangeEmailAndPasswordParams struct {
+	Email          string
+	HashedPassword string
+	ID             uuid.UUID
+}
+
+func (q *Queries) ChangeEmailAndPassword(ctx context.Context, arg ChangeEmailAndPasswordParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, changeEmailAndPassword, arg.Email, arg.HashedPassword, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Email,
+		&i.HashedPassword,
+	)
+	return i, err
+}
 
 const clearTable = `-- name: ClearTable :exec
 DELETE FROM users

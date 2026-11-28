@@ -47,11 +47,13 @@ func main() {
 	mux.HandleFunc("GET /api/healthz", handlerServerCode)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerPostChirp)
 	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUser)
+	mux.HandleFunc("PUT /api/users", apiCfg.handlerUpdateEmailPassword)
 	mux.HandleFunc("POST /api/login", apiCfg.handlerLogin)
 	mux.HandleFunc("POST /api/refresh", apiCfg.handlerGetRefreshToken)
 	mux.HandleFunc("POST /api/revoke", apiCfg.handlerAPIRevoke)
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerGetChirps)
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerGetChirp)
+	mux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.handlerDeleteChirp)
 	srv := &http.Server{
 		Addr:    ":" + port,
 		Handler: mux,
