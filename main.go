@@ -34,10 +34,16 @@ func main() {
 		log.Fatal("JWT_SECRET must be set")
 	}
 
+	polkaKey := os.Getenv("POLKA_KEY")
+	if polkaKey == "" {
+		log.Fatal("POLKA_KEY must be set")
+	}
+
 	apiCfg := &apiConfig{
 		fileserverHits: atomic.Int32{},
 		db:             dbQueries,
 		Secret:         jwtSecret,
+		PolkaKey:       polkaKey,
 	}
 
 	mux := http.NewServeMux()
@@ -47,6 +53,7 @@ func main() {
 	mux.HandleFunc("GET /api/healthz", handlerServerCode)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerPostChirp)
 	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUser)
+	mux.HandleFunc("POST /api/polka/webhooks", apiCfg.handlerUpgradeUserToRed)
 	mux.HandleFunc("PUT /api/users", apiCfg.handlerUpdateEmailPassword)
 	mux.HandleFunc("POST /api/login", apiCfg.handlerLogin)
 	mux.HandleFunc("POST /api/refresh", apiCfg.handlerGetRefreshToken)

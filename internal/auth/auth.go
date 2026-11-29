@@ -73,3 +73,13 @@ func MakeRefreshToken() string {
 	rand.Read(key)
 	return hex.EncodeToString(key)
 }
+
+func GetAPIKey(h http.Header) (string, error) {
+	auth := h.Get("Authorization")
+	apiKey := strings.TrimPrefix(auth, "ApiKey ")
+	if apiKey == "" {
+		return "", errors.New("Couldn't find a token")
+	}
+
+	return apiKey, nil
+}

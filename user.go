@@ -18,6 +18,7 @@ type User struct {
 	Email        string    `json:"email"`
 	Token        string    `json:"token"`
 	RefreshToken string    `json:"refresh_token"`
+	IsChirpyRed  bool      `json:"is_chirpy_red"`
 }
 
 func (a *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +76,7 @@ func (a *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
 		Email:        user.Email,
 		Token:        token,
 		RefreshToken: refreshToken.Token,
+		IsChirpyRed:  user.IsChirpyRed,
 	}
 
 	respondWithJSON(w, http.StatusCreated, userParam)
@@ -89,10 +91,12 @@ func (a *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 	loginParam := loginParams{}
 	if err := decoder.Decode(&loginParam); err != nil {
 		respondWithError(w, http.StatusBadRequest, "bad request")
+		return
 	}
 	user, err := a.db.LoginEmail(r.Context(), loginParam.Email)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "error getting user")
+		return
 	}
 	authPassword, err := auth.CheckPasswordHash(loginParam.Password, user.HashedPassword)
 	if err != nil || authPassword == false {
@@ -129,6 +133,7 @@ func (a *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		Email:        user.Email,
 		Token:        token,
 		RefreshToken: refreshToken.Token,
+		IsChirpyRed:  user.IsChirpyRed,
 	}
 
 	respondWithJSON(w, http.StatusOK, loginUser)
@@ -153,6 +158,7 @@ func (a *apiConfig) handlerUpdateEmailPassword(w http.ResponseWriter, r *http.Re
 	loginParam := loginParams{}
 	if err := decoder.Decode(&loginParam); err != nil {
 		respondWithError(w, http.StatusBadRequest, "bad request")
+		return
 	}
 
 	hashPassword, err := auth.HashPassword(loginParam.Password)
@@ -167,12 +173,53 @@ func (a *apiConfig) handlerUpdateEmailPassword(w http.ResponseWriter, r *http.Re
 	})
 	if err != nil {
 		log.Printf("error updating user: %s", err)
-		respondWithError(w, http.StatusInternalServerError, "internal server error")
+		respondWithError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
+
 	updatedUser := User{
-		ID:    user.ID,
-		Email: user.Email,
+		ID:          user.ID,
+		Email:       user.Email,
+		IsChirpyRed: user.IsChirpyRed,
 	}
 	respondWithJSON(w, http.StatusOK, updatedUser)
+}
+
+func (a *apiConfig) handlerUpgradeUserToRed(w http.ResponseWriter, r *http.Request) {
+	type parameters struct {
+		Event string `json:"event"`
+		Data  struct {
+			UserID uuid.UUID `json:"user_id"`
+		}
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	if err := decoder.Decode(&params); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Bad request")
+		return
+	}
+
+	apikey, err := auth.GetAPIKey(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Couldn't find API key")
+		return
+	}
+
+	if apikey != a.PolkaKey {
+		respondWithError(w, http.StatusUnauthorized, "Api key is invalid")
+		return
+	}
+
+	if params.Event != "user.upgraded" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	_, err = a.db.UpgradeUserChirpyRed(r.Context(), params.Data.UserID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "User not found")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
