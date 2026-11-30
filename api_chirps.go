@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/Solaire89/chirpy/internal/auth"
@@ -95,15 +97,45 @@ func (a *apiConfig) handlerGetChirp(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, foundChirp)
 }
 
-func (a *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
-	chirps, err := a.db.GetChirps(r.Context())
+func authorIDFromRequest(r *http.Request) (uuid.UUID, error) {
+	authorIDString := r.URL.Query().Get("author_id")
+	if authorIDString == "" {
+		return uuid.Nil, nil
+	}
+	authorID, err := uuid.Parse(authorIDString)
 	if err != nil {
-		log.Printf("error getting chirps: %s", err)
+		return uuid.Nil, err
+	}
+	return authorID, nil
+}
+
+func sortFromRequest(r *http.Request) string {
+	sortStringRequest := r.URL.Query().Get("sort")
+	if sortStringRequest == "" {
+		return ""
+	}
+	return strings.ToLower(sortStringRequest)
+}
+
+func (a *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
+	authorID, err := authorIDFromRequest(r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Bad request")
+		return
+	}
+
+	var dbChirps []database.Chirp
+	if authorID == uuid.Nil {
+		dbChirps, err = a.db.GetChirps(r.Context())
+	} else {
+		dbChirps, err = a.db.GetChirpsFromID(r.Context(), authorID)
+	}
+	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
-	chirpResponse := make([]Chirp, len(chirps))
-	for i, chirp := range chirps {
+	chirpResponse := make([]Chirp, len(dbChirps))
+	for i, chirp := range dbChirps {
 		chirpResponse[i] = Chirp{
 			ID:        chirp.ID,
 			CreatedAt: chirp.CreatedAt,
@@ -111,9 +143,23 @@ func (a *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
 			UserID:    chirp.UserID,
 			Body:      chirp.Body,
 		}
-
 	}
-	respondWithJSON(w, http.StatusOK, chirpResponse)
+	sortQuery := sortFromRequest(r)
+	if sortQuery == "" {
+		respondWithJSON(w, http.StatusOK, chirpResponse)
+	} else if sortQuery == "asc" {
+		sort.Slice(chirpResponse, func(i, j int) bool {
+			return chirpResponse[i].CreatedAt.Before(chirpResponse[j].CreatedAt)
+		})
+		respondWithJSON(w, http.StatusOK, chirpResponse)
+	} else if sortQuery == "desc" {
+		sort.Slice(chirpResponse, func(i, j int) bool {
+			return chirpResponse[i].CreatedAt.After(chirpResponse[j].CreatedAt)
+		})
+		respondWithJSON(w, http.StatusOK, chirpResponse)
+	} else {
+		respondWithError(w, http.StatusInternalServerError, "Error sorting the chirps")
+	}
 }
 
 func (a *apiConfig) handlerDeleteChirp(w http.ResponseWriter, r *http.Request) {
