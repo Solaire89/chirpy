@@ -195,19 +195,9 @@ func (a *apiConfig) handlerUpgradeUserToRed(w http.ResponseWriter, r *http.Reque
 
 	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Bad request")
-		return
-	}
-
-	apikey, err := auth.GetAPIKey(r.Header)
+	err := decoder.Decode(&params)
 	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, "Couldn't find API key")
-		return
-	}
-
-	if apikey != a.PolkaKey {
-		respondWithError(w, http.StatusUnauthorized, "Api key is invalid")
+		respondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters")
 		return
 	}
 
@@ -215,6 +205,7 @@ func (a *apiConfig) handlerUpgradeUserToRed(w http.ResponseWriter, r *http.Reque
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+
 	_, err = a.db.UpgradeUserChirpyRed(r.Context(), params.Data.UserID)
 	if err != nil {
 		respondWithError(w, http.StatusNotFound, "User not found")
