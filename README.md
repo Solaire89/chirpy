@@ -52,3 +52,7 @@ cp .env.example .env
 | `POST` | `/api/chirps` | Creates a new chirp | Bearer JWT |
 | `DELETE` | `/api/chirps/{chirpID}` | Deletes a chirp owned by the caller | Bearer JWT |
 | `POST` | `/api/polka/webhooks` | Upgrades a user to Chirpy Red | API Key |
+
+## Examples for Endpoints that Take Request Bodies 
+
+```curl -X POST -H "Content-Type: application/json" -d '{"email": "<your email here>", "password": "<your password here"}' http://localhost:8080/api/users```
